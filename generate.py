@@ -22,10 +22,11 @@ class Context():
     env: jinja2.Environment
     config: ResumeConfig
     template_config: TemplateConfig
-    document_template: jinja2.Template
-    page_template: jinja2.Template
-    section_template: jinja2.Template
-    entry_template: jinja2.Template
+
+    document_template: str
+    page_template: str
+    section_template: str
+    entry_template: str
 
     def __init__(self, config: ResumeConfig):
         self.env = jinja2.Environment(
@@ -41,10 +42,10 @@ class Context():
         self.config = config
         self.template_config = get_config_from_file(f"templates/{config['template']}/config.json")
 
-        self.document_template  = self.env.get_template(f"document.tex")
-        self.page_template = self.env.get_template(f"page.tex")
-        self.section_template = self.env.get_template(f"section.tex")
-        self.entry_template = self.env.get_template(f"entry.tex")
+        self.document_template = f"document.tex"
+        self.page_template = f"page.tex"
+        self.section_template = f"section.tex"
+        self.entry_template = f"entry.tex"
 
     def get_page_config(self, page: int) -> PageConfig:
         return self.config["pages"][page]
@@ -58,20 +59,40 @@ def get_config_from_file(filename: str):
 
 def render_entry(ctx: Context, page: int, section: str, entry: str) -> str:
     config = get_config_from_file(f"sections/{section}/{entry}/config.json")
+    section_config = get_config_from_file(f"sections/{section}/config.json")
+
+    entry_template = config.get(
+        "entry_template",
+        section_config.get("entry_template", ctx.entry_template)
+    )
+
     with open(f"sections/{section}/{entry}/index.tex") as ifile:
         content = ifile.read()
 
-    return ctx.entry_template.render(content=content, **config)
+    if entry_template is None:
+        return content
+    else:
+        return ctx.env.get_template(entry_template).render(content=content, **config)
 
 def render_section(ctx: Context, page: int, section: str) -> str:
     config = get_config_from_file(f"sections/{section}/config.json")
 
-    content = ctx.template_config["entry_joiner"].join([
+    entry_joiner = config.get("entry_joiner", ctx.template_config["entry_joiner"])
+
+    section_template = config.get(
+        "template",
+        config.get("section_template", ctx.section_template)
+    )
+
+    content = entry_joiner.join([
         render_entry(ctx, page, section, entry)
         for entry in ctx.get_section_config(page, section)["entries"]
     ])
 
-    return ctx.section_template.render(content=content, **config)
+    if section_template is None:
+        return content
+    else:
+        return ctx.env.get_template(section_template).render(content=content, **config)
 
 def render_page(ctx: Context, page: int):
     content = ctx.template_config["section_joiner"].join([
@@ -79,7 +100,7 @@ def render_page(ctx: Context, page: int):
         for section in ctx.get_page_config(page)["sections"]
     ])
 
-    return ctx.page_template.render(content=content)
+    return ctx.env.get_template(ctx.page_template).render(content=content)
 
 def render_resume(ctx: Context):
     content = ctx.template_config["page_joiner"].join([
@@ -87,7 +108,7 @@ def render_resume(ctx: Context):
         for page in range(len(ctx.config["pages"]))
     ])
 
-    return ctx.document_template.render(content=content)
+    return ctx.env.get_template(ctx.document_template).render(content=content)
 
 if __name__ == "__main__":
     import sys
