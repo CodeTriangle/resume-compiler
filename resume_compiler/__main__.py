@@ -1,3 +1,5 @@
+import logging
+
 from .build import build_from_arguments, get_argument_parser
 from .pdf import build_pdf
 
@@ -6,6 +8,11 @@ if __name__ == "__main__":
     parser = get_argument_parser()
 
     args = parser.parse_args()
+
+    logging.basicConfig(
+        format="[%(levelname)s] %(name)s:%(lineno)s -- %(message)s",
+        level=getattr(logging, args.log_level)
+    )
 
     match args.command:
         case "build":

@@ -1,6 +1,12 @@
 import jinja2
+import logging
+
 from .config_types import PageConfig, ResumeConfig, SectionConfig, TemplateConfig
 from .util import get_config_from_file
+
+
+logger = logging.getLogger(__name__)
+
 
 class Context():
     env: jinja2.Environment
@@ -22,6 +28,8 @@ class Context():
             comment_end_string="#]",
             loader=jinja2.FileSystemLoader(f"templates/{config['template']}")
         )
+
+        logger.debug("Created jinja environment: %s",  self.env)
 
         self.config = config
         self.template_config = get_config_from_file(f"templates/{config['template']}/config.json")
