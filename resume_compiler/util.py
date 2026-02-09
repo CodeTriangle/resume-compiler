@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 
 from .config_types import PageConfig, SectionConfig
 
@@ -31,3 +32,7 @@ def default_page_config() -> PageConfig:
 
 def default_section_config() -> SectionConfig:
     return { "entries": [] }
+
+
+def edit_files(files: list[str]):
+    subprocess.run([os.environ.get("EDITOR", "vi"), *files])

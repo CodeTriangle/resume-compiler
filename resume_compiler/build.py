@@ -1,6 +1,10 @@
 import argparse
 from collections import defaultdict
+import json
+import logging
+import os
 import re
+import typing
 
 from .config_types import PageConfig, ResumeConfig, SectionConfig
 from .context import Context
@@ -8,9 +12,20 @@ from .render import render_resume
 from .util import config_exists, default_page_config, default_section_config, entry_exists, get_config_from_file, section_exists, template_exists
 
 
+logger = logging.getLogger(__name__)
+
+
 def add_build_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("filename", help="The name of the config to build")
     parser.add_argument("--template", help="Override the template specified in the config")
+
+
+def add_json_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--spaces", type=int, metavar="N", help="Indent with N spaces instead of tabs")
+
+
+def add_edit_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--edit", action=argparse.BooleanOptionalAction, help="Edit the created files after running with your EDITOR (default: edit)", default=True)
 
 
 def build_from_arguments(args: argparse.Namespace) -> tuple[Context, str]:
@@ -21,42 +36,29 @@ def build_from_arguments(args: argparse.Namespace) -> tuple[Context, str]:
     return ctx, render_resume(ctx)
 
 
-def create_resume_config_from_args(args: argparse.Namespace) -> ResumeConfig:
-    pages: list[PageConfig] = [default_page_config() for _ in range(args.pages)]
+def json_dump_from_args(args: argparse.Namespace, obj: typing.Any) -> str:
+    return json.dumps(obj, indent='\t' if args.spaces is None else args.spaces)
 
-    if args.check and args.template != "" and not template_exists(args.template):
-        raise RuntimeError(f"Template {args.template} does not exist")
 
-    if config_exists(args.name):
-        raise RuntimeError(f"Config {args.name} already exists")
+def create_directory_with_config(dn: str, content: str, extra_files: list[str]) -> list[str]:
+    try:
+        os.makedirs(dn)
+    except Exception as e:
+        logger.error("Could not create directory. Does it exist already?")
+        raise e
 
-    for section, *entries in args.add:
-        parts = section.split("/", maxsplit=2)
-        page_num = 0
-        real_section = parts[0]
-        if len(parts) > 1:
-            page_num = int(parts[0]) - 1
-            real_section = parts[1]
+    fn = f"{dn}/config.json"
+    with open(fn, "w") as f:
+        f.write(content)
 
-        if page_num < 0:
-            raise RuntimeError(f"Sadly, page numbers are not zero-indexed")
-        if page_num >= len(pages):
-            raise RuntimeError(f"Not enough pages to place section {real_section} on page {page_num + 1}")
+    logger.info("Wrote to %s", fn)
 
-        if args.check:
-            if not section_exists(real_section):
-                raise RuntimeError(f"Error adding {real_section}: nonexistent section")
-            if not all(entry_exists(real_section, e) for e in entries):
-                raise RuntimeError(f"Error adding {real_section}: nonexistent entries {[e for e in entries if not entry_exists(real_section, e)]}")
+    for s in extra_files:
+        tn = f"{dn}/{s}"
+        open(tn, "a").close()
+        logger.info("Created %s", tn)
 
-        pages[page_num]["sections"] \
-            .setdefault(real_section, default_section_config())["entries"] \
-            .extend(entries)
-
-    return {
-        "template": args.template,
-        "pages": pages
-    }
+    return [fn, *extra_files]
 
 
 def get_argument_parser():
@@ -87,6 +89,31 @@ def get_argument_parser():
     create_config_parser.add_argument("--add", "-a", metavar=("[PAGE/]SECTION", "ENTRY"),  nargs='+', action="append", help="List entries to include in the résumé by section and entry and optional page number", default=[])
     create_config_parser.add_argument("--check", action=argparse.BooleanOptionalAction, help="Whether or not to check for existing templates and entries (default: check)", default=True)
     create_config_parser.add_argument("--stdout", action="store_true", help="Print to stdout instead of writing to a file")
-    create_config_parser.add_argument("--spaces", type=int, metavar="N", help="Indent with N spaces instead of tabs")
+    add_json_options(create_config_parser)
+    add_edit_options(create_config_parser)
 
+    create_template_parser = create_subparsers.add_parser("template", help="Create a new template")
+    create_template_parser.add_argument("name", help="The name of the new template")
+    create_template_parser.add_argument("--page-joiner", "-p", metavar="JOIN", help="The string to insert between pages", default="")
+    create_template_parser.add_argument("--section-joiner", "-s", metavar="JOIN", help="The string to insert between sections", default="")
+    create_template_parser.add_argument("--entry-joiner", "-e", metavar="JOIN", help="The string to insert between entries", default="")
+    create_template_parser.add_argument("--extension", "-x", help="The file extension to use for contained files", default="tex")
+    add_json_options(create_template_parser)
+    add_edit_options(create_template_parser)
+
+    create_section_parser = create_subparsers.add_parser("section", help="Create a new section")
+    create_section_parser.add_argument("name", help="The name of the new section")
+    create_section_parser.add_argument("--template", "-t", help="Override the project-defined section template")
+    create_section_parser.add_argument("--entry-template", "-e", help="Override the project-defined entry template for entries in this section")
+    create_section_parser.add_argument("--joiner", "-j", help="Override the project-defined string to join entries")
+    add_json_options(create_section_parser)
+    add_edit_options(create_section_parser)
+
+    create_entry_parser = create_subparsers.add_parser("entry", help="Create a new entry")
+    create_entry_parser.add_argument("section", help="The name of the section to add the entry to")
+    create_entry_parser.add_argument("entry", help="The name of the new entry")
+    create_entry_parser.add_argument("--template", "-t", help="Override the project-defined entry template")
+    create_entry_parser.add_argument("--extension", "-x", help="The file extension to use for the entry content file", default="tex")
+    add_json_options(create_entry_parser)
+    add_edit_options(create_entry_parser)
     return parser

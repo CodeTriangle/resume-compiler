@@ -14,4 +14,3 @@ class TemplateConfig(typing.TypedDict):
     page_joiner: str
     section_joiner: str
     entry_joiner: str
-
