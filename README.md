@@ -118,19 +118,47 @@ for the section or entry,
 enabling basically whatever kind of rendering
 you want.
 
-## Building
+## Using
 
-`build.sh` generates the python as above,
-searching in `./configs` for the JSON file
-corresponding to the program's sole argument,
-writes it to a file,
-and then compiles it
-with `pdflatex`.
-Technically there is nothing
-forcing you to use LaTeX
-for your resume,
-but the build script
-does facilitate this
-(and the `jinja2` tags
-have been modified
-to be more kind to LaTeX specifically).
+The CLI provides most of the features
+that you are likely to need.
+I spent a lot of time on this,
+so you'd better appreciate it.
+
+All of the commands have a detailed help page,
+accessed with `-h` or `--help`.
+Check it out.
+
+Example commands:
+
+```sh
+python -m resume_compiler create template my_template # create template to store files
+python -m resume_compiler create section work # create section
+python -m resume_compiler create entry work job1 # create entry in work section
+python -m resume_compiler create section skills --template "section-multicol" # create section with overridden template
+python -m resume_compiler create entry skills embedded # create entry in skills section
+python -m resume_compiler create entry skills systems-programming # create entry in skills section
+
+# create a config with 2 pages. on page 1, add the work experience section; on page 2, add the skills
+# multiple sections can be added per page, of course
+python -m resume_compiler create config basic \
+	--template my_template \
+	--pages 2 \
+	--add work job1 \
+	--add 2/skills embedded systems-programming
+
+python -m resume_compiler pdf basic # compile "basic" config and
+```
+
+By default, your files are opened after creation
+in your editor of choice,
+specified by the environment variable `$EDITOR`.
+This can be overridden by specifying `--no-edit`.
+
+The command line flags are convenience features only,
+meant to simplify the creation
+of large amounts of files with similar contents.
+The main way to change these parameters
+is after the fact,
+through the `config.json` file for each
+template, section, and entry.
